@@ -90,7 +90,7 @@ def render_app():
         st.caption('Prices are estimates from your project dataset.')
         st.markdown('#### Ingredient preferences')
         exclusions=[]
-        for label,col in [('No listed fragrance','has_fragrance'),('No alcohol','has alcohol'),('No listed essential oils','has_essential_oil')]:
+        for label,col in [('No listed fragrance','has_fragrance'),('No alcohol','has_alcohol_denat'),('No listed essential oils','has_essential_oil')]:
             if st.checkbox(label):exclusions.append(col)
         st.caption('Preferences use the ingredient flags recorded in the collection.')
         st.divider()
