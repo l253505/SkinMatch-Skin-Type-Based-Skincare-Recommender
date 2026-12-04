@@ -13,6 +13,7 @@ import streamlit as st
 
 from recommendation_engine import RecommendationEngine,SKIN_TYPES,KEY_INGREDIENTS,CONCERNS,flag,label_source,skin_matches,filter_catalog,ingredients
 from sync_product_photos import key as photo_key
+from glowguide_graphics import HERO_ART,DIVIDER,ICONS,PHOTO_PLACEHOLDER,NOTEBOOK_ART
 
 ROOT=Path(__file__).resolve().parent
 
@@ -29,13 +30,10 @@ def get_catalog(photo_version,data_version):
     photos=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     photos={photo_key(p['brand'],p['name']):p for p in photos.values()}
     records=[photos.get(photo_key(r.brand,r['name']),{}) for _,r in df.iterrows()]
-    for column,field in [('image_url','image_url'),('local_image','local_image'),('photo_source','source_url'),('photo_note','photo_note')]:
+    for column,field in [('image_url','image_url'),('local_image','local_image'),('photo_source','source_url')]:
         df[column]=[r.get(field,'') for r in records]
     df['name']=[r.get('display_name',name) for r,name in zip(records,df['name'])]
     df['has_photo']=[bool(r.get('local_image') and (ROOT/'assets'/r['local_image']).is_file()) for r in records]
-    df['photo_verified']=[bool(r.get('photo_verified',True) and present) for r,present in zip(records,df['has_photo'])]
-    df['photo_gallery']=[r.get('photo_gallery',[]) for r in records]
-    df['photo_documentation']=[r.get('verification_note','') for r in records]
     return df
 
 @st.cache_data(show_spinner=False,max_entries=200)
@@ -63,7 +61,8 @@ def ingredient_callback(value):
     st.session_state.ingredient_page=0
 
 def render_app():
-    st.set_page_config(page_title='GlowGuide · Your personal skin edit',page_icon='🌷',layout='wide')
+    logo_path=ROOT/'assets/glowguide-logo.png'
+    st.set_page_config(page_title='GlowGuide · Your personal skin edit',page_icon=str(logo_path) if logo_path.is_file() else '🌷',layout='wide')
     css=(ROOT/'assets/glowguide.css').read_text(encoding='utf-8')
     st.markdown('<style>'+css+'</style>',unsafe_allow_html=True)
     try:
@@ -74,13 +73,15 @@ def render_app():
     except (OSError,ValueError) as exc:
         st.error(f'GlowGuide could not load its aligned project data: {exc}')
         st.stop()
+    logo=image_uri('glowguide-logo.png')
+    logo_img=f'<img src="{logo}" alt="GlowGuide logo">' if logo else ''
     st.session_state.setdefault('routine',[])
     st.session_state.setdefault('page',0)
     st.session_state.setdefault('ingredient_page',0)
     st.session_state.setdefault('ingredient_query','')
 
     with st.sidebar:
-        st.markdown('<div class="brand">glow<span>guide</span> ✿</div><p class="small-note">A little care. A little confidence.</p>',unsafe_allow_html=True)
+        st.markdown(f'<div class="brand">{logo_img}glow<span>guide</span></div><p class="small-note">A little care. A little confidence.</p>',unsafe_allow_html=True)
         st.divider()
         st.markdown('### Your skin, your rules')
         skin=st.selectbox('My skin type',list(SKIN_TYPES),index=2)
@@ -89,30 +90,23 @@ def render_app():
         st.caption('Prices are estimates from your project dataset.')
         st.markdown('#### Ingredient preferences')
         exclusions=[]
-        for label,col in [('No listed fragrance','has_fragrance'),('No denatured alcohol','has_alcohol_denat'),('No listed essential oils','has_essential_oil')]:
+        for label,col in [('No listed fragrance','has_fragrance'),('No alcohol','has alcohol'),('No listed essential oils','has_essential_oil')]:
             if st.checkbox(label):exclusions.append(col)
         st.caption('Preferences use the ingredient flags recorded in the collection.')
         st.divider()
         st.markdown('<div class="eyebrow">MADE FOR YOUR KIND OF GLOW</div><p class="small-note">Explore thoughtfully. Save your favorites. Get to know what works for you.</p>',unsafe_allow_html=True)
 
-    st.markdown('<div class="glow-header"><div class="brand">glow<span>guide</span> ✿</div><p class="header-tagline">YOUR PERSONAL SKIN EDIT</p></div>',unsafe_allow_html=True)
-    hero=image_uri('glowguide-rose-editorial.jpg')
-    style=f'background-image:linear-gradient(90deg,rgba(255,244,248,.97),rgba(255,244,248,.88) 35%,rgba(255,244,248,.08) 76%),url({hero})'
-    st.markdown(f'<div class="hero photo-hero" style="{style}"><div class="eyebrow">A softer approach to skincare</div><h1>Meet your skin’s<br>next <em>favorite thing.</em></h1><p>Your skin, your ingredients, your personal edit. Discover the science behind your next skincare favorite.</p></div>',unsafe_allow_html=True)
-    discover,wishlist,notebook,insights,about=st.tabs(['Discover your matches',f'My Wishlist ({len(st.session_state.routine)})','Ingredient Notebook','ML Insights','Behind the glow'])
+    st.markdown(f'<div class="glow-header"><div class="brand">{logo_img}glow<span>guide</span></div><p class="header-tagline">YOUR PERSONAL SKIN EDIT</p></div>',unsafe_allow_html=True)
+    hero_logo=f'<div class="hero-logo">{logo_img}</div>' if logo else ''
+    st.markdown(f'<div class="hero"><div class="hero-copy">{hero_logo}<div class="eyebrow">A softer approach to skincare</div><h1>Meet your skin’s<br>next <em>favorite thing.</em></h1><p>Your skin, your ingredients, your personal edit. Discover the science behind your next skincare favorite.</p></div>{HERO_ART}</div>',unsafe_allow_html=True)
+    discover,wishlist,notebook,insights,about=st.tabs(['Discover your matches',f'My Wishlist ({len(st.session_state.routine)})','About Ingredients','Insights','Behind the Glow'])
 
     def product_image(row,small=False):
-        gallery=row.get('photo_gallery',[])
-        if gallery:
-            pictures=''.join(f'<figure><img src="{image_uri(part["local_image"],thumbnail=True)}" alt="{escape(part["name"],quote=True)}" loading="lazy"></figure>' for part in gallery)
-            cls='notebook-product-photo' if small else 'product-photo'
-            return f'<div class="{cls} product-gallery">{pictures}<span class="photo-badge">{escape(row.photo_note)}</span></div>'
         src=image_uri(row.local_image,thumbnail=True) if row.local_image else ''
         if src:
             cls='notebook-product-photo' if small else 'product-photo'
-            note=f'<span class="photo-badge">{escape(str(row.get("photo_note","")))}</span>' if row.get('photo_note','') else ''
-            return f'<div class="{cls}"><img src="{src}" alt="{escape(str(row.brand)+" "+str(row["name"]),quote=True)}" loading="lazy">{note}</div>'
-        return '<div class="photo-missing"><span>✿</span><strong>Photo not verified</strong><small>Original product photography is being checked.</small></div>'
+            return f'<div class="{cls}"><img src="{src}" alt="{escape(str(row.brand)+" "+str(row["name"]),quote=True)}" loading="lazy"></div>'
+        return '<div class="photo-missing">'+PHOTO_PLACEHOLDER+'<strong>Photo not verified</strong><small>Original product photography is being checked.</small></div>'
 
     def wishlist_button(row,prefix):
         pid=str(row.product_id);saved=pid in st.session_state.routine
@@ -127,9 +121,9 @@ def render_app():
     with discover:
         stats=engine.diagnostics
         cols=st.columns(3)
-        for col,value,label in zip(cols,[f'{len(products):,}',f'{stats["tfidf_features"]:,}',str(stats['clusters'])],['products to explore','ingredient features in the model','K-means ingredient groups']):
-            col.markdown(f'<div class="collection-stat"><strong>{value}</strong><span>{label}</span></div>',unsafe_allow_html=True)
-        st.markdown('<div class="section-title">Your glow, with a little science.</div>',unsafe_allow_html=True)
+        for col,icon,value,label in zip(cols,['products','features','groups'],[f'{len(products):,}',f'{stats["tfidf_features"]:,}',str(stats['clusters'])],['products to explore','ingredient features in the model','K-means ingredient groups']):
+            col.markdown(f'<div class="collection-stat"><div class="stat-icon">{ICONS[icon]}</div><div><strong>{value}</strong><span>{label}</span></div></div>',unsafe_allow_html=True)
+        st.markdown('<div class="section-title">Your glow, with a little science.</div>'+DIVIDER,unsafe_allow_html=True)
         mode=st.radio('How would you like to explore?',['Find similar products','Explore collection'],horizontal=True,key='discovery_mode')
         reference_id=None
         if mode=='Find similar products':
@@ -138,10 +132,10 @@ def render_app():
             c1,c2=st.columns([1,5])
             c1.markdown(product_image(reference,small=True),unsafe_allow_html=True)
             c2.markdown(f'<div class="reference-note"><span class="eyebrow">YOUR INGREDIENT REFERENCE</span><h3>{escape(reference["name"])}</h3><p>{escape(reference.brand)} · {escape(reference.category)} · {money(reference.price_pkr)}</p><span class="product-tag">K-means group C{int(reference.Cluster)}</span></div>',unsafe_allow_html=True)
-            st.caption('Matches follow Phase 4: ranked by ingredient cosine similarity, with a small bonus for each shared key ingredient (+0.05) and for the same K-means ingredient group (+0.03). Products below 8% similarity are not shown. Your skin profile and budget filter the candidate products.')
+            st.caption('Matches are ranked by ingredient similarity & Products below 8% similarity are not shown. Your skin profile and budget filter the desired products.')
         else:
             st.caption('Browse the collection using your skin profile and preferences. Choose “Find similar products” for a calculated ingredient comparison.')
-        st.caption('A match is a starting point: recorded labels and Logistic Regression predictions can be incomplete or incorrect. Ingredient similarity does not guarantee suitability. Open ML Insights to see model evaluation and limitations.')
+        st.caption('A match is a starting point: recorded labels and Logistic Regression predictions can be incomplete or incorrect. Ingredient similarity does not guarantee suitability. Open Insights to see model evaluation and limitations.')
         c1,c2,c3=st.columns([2,1.3,1.3])
         query=c1.text_input('Search products or ingredients',placeholder='Brand, product, or ingredient…',key='catalog_search')
         category=c2.selectbox('Product category',['All products']+sorted(products.category.unique()))
@@ -177,7 +171,7 @@ def render_app():
                                 st.write(f'TF-IDF cosine similarity: {float(row.Similarity):.6f} on a 0–1 scale. The percentage is this value × 100, not a suitability probability.')
                                 st.write(f'Shared key ingredients: {int(row.Shared_Actives)} of the reference product’s ten tracked key-ingredient flags are shared (+0.05 each).')
                                 st.write(f'Ranking score: {float(row.Score):.3f} = similarity {float(row.Similarity):.3f} + 0.05 × {int(row.Shared_Actives)} shared key ingredients + 0.03 × same K-means group ({int(row.Same_Cluster)}).')
-                                st.write(('Same K-means ingredient group' if explanation['same_cluster'] else 'Different K-means ingredient group')+f': candidate C{explanation["cluster"]}, reference C{explanation["reference_cluster"]}. The same group adds a small +0.03 to the ranking score.')
+                                st.write(('Same ingredient group' if explanation['same_cluster'] else 'Different ingredient group')+f': candidate C{explanation["cluster"]}, reference C{explanation["reference_cluster"]}. The same group adds a small +0.03 to the ranking score.')
                                 st.write('Shared ingredient entries')
                                 st.markdown(chips(explanation['common_ingredients']),unsafe_allow_html=True)
                                 if not explanation['shared_actives']:st.caption('This is a general ingredient-similarity match; no tracked key-ingredient flags are shared.')
@@ -190,9 +184,6 @@ def render_app():
                         with st.expander('Ingredients & photo source'):
                             full_ingredients(row)
                             if row.photo_source:st.link_button('View photo source',row.photo_source,width='stretch')
-                            if row.photo_documentation:st.caption(row.photo_documentation)
-                            for part in row.photo_gallery:
-                                st.link_button(part['name']+' photo source',part['source_url'])
                             st.caption('Product data and PKR prices are from the project export. Packaging editions and sizes may differ.')
             prev,number,nxt=st.columns([1,3,1])
             if prev.button('Previous',disabled=st.session_state.page==0,width='stretch'):
@@ -219,8 +210,7 @@ def render_app():
                         st.session_state.routine.remove(row.product_id);st.rerun()
 
     with notebook:
-        journal=image_uri('glowguide-textures-editorial.jpg')
-        st.markdown(f'<section class="ingredient-intro"><div><div class="eyebrow">The Ingredient Notebook</div><h2>A closer look at<br>your skincare.</h2><p>Explore the names behind the formulas, discover shared ingredients, and build a more thoughtful skincare wishlist.</p></div><img src="{journal}" alt="Rose petals and skincare textures on blush glass"></section>',unsafe_allow_html=True)
+        st.markdown(f'<section class="ingredient-intro"><div><div class="eyebrow">The Ingredient Notebook</div><h2>A closer look at<br>your skincare.</h2><p>Explore the names behind the formulas, discover shared ingredients, and build a more thoughtful skincare wishlist.</p></div>{NOTEBOOK_ART}</section>',unsafe_allow_html=True)
         st.text_input('Find an ingredient',placeholder='Try niacinamide, ceramide, or glycerin…',key='ingredient_query')
         quick=st.columns(4)
         for col,name in zip(quick,['Niacinamide','Ceramide','Glycerin','Squalane']):
@@ -298,6 +288,7 @@ def render_app():
 
     with about:
         st.markdown('### The intelligence behind GlowGuide')
+        st.markdown(DIVIDER,unsafe_allow_html=True)
         st.write('A personal skincare edit grounded in your project’s actual ingredient features, skin labels, and trained model exports.')
         d=engine.diagnostics
         c1,c2,c3=st.columns(3)
@@ -321,7 +312,6 @@ def render_app():
             st.caption('These percentages describe recorded feature frequency within this group; they are not ingredient concentrations or feature-importance scores.')
         st.markdown('#### Photo provenance')
         st.write(f'{int(products.has_photo.sum()):,} of {len(products):,} product records have locally saved, sourced product images. Sources include brand sites, retailers, and ingredient catalogs. Each photographed card links to its source; generic skincare photography is reserved for the editorial sections.')
-        st.caption(f'{int(products.photo_verified.sum()):,} records have verified product or documented set-content images. One Algenist reference gallery has an unconfirmed dataset edition and is excluded from Verified photos only.')
         with st.expander('For your project presentation: reproducibility'):
             st.write('Phase 1: ingredient preparation and TF-IDF. Phase 2: K-means groups on TF-IDF reduced with TruncatedSVD (compared with DBSCAN). Phase 3: Logistic Regression skin-label predictions (compared with KNN). Phase 4: live reference-product ranking in this app.')
             st.write(f'Verified matrix-to-catalog row alignment: {d["products"]:,} rows × {d["tfidf_features"]:,} features. The app stops with an error if the feature rows and catalog no longer align.')
@@ -329,4 +319,4 @@ def render_app():
             st.write('Model training remains in the project notebooks. The app uses their exported results; it does not retrain models for each visit. The same K-means group adds only a small +0.03 to the ranking score.')
             st.write('Cosine percentages measure ingredient-vector similarity. They are not probabilities of safety, effectiveness, or skin suitability. Ingredient presence does not reveal concentration.')
         st.caption('PKR prices are dataset estimates, not live retail quotes. Check current product labels and patch test new products. Editorial images were created for GlowGuide and are separate from sourced product photos.')
-    st.markdown('<div class="footer"><span>glowguide ✿ &nbsp; A little care goes a long way.</span><span>Made for your own kind of glow.</span></div>',unsafe_allow_html=True)
+    st.markdown('<div class="footer"><span>'+logo_img+'glowguide &nbsp; A little care goes a long way.</span><span>Made for your own kind of glow.</span></div>',unsafe_allow_html=True)
